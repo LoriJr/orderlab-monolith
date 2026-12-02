@@ -11,7 +11,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD}
+      POSTGRES_EXPORTER_PASSWORD: "${POSTGRES_EXPORTER_PASSWORD:?Defina POSTGRES_EXPORTER_PASSWORD}"
 
     ports:
       - "5432:5432"
@@ -25,6 +25,9 @@ services:
         bind:
           create_host_path: false
 
+    networks:
+      - orderlab-network
+
     healthcheck:
       test:
         - CMD-SHELL
@@ -35,19 +38,16 @@ services:
       start_period: 10s
 
   notification-simulator:
-    image: notification-simulator-app
+    image: loujrdocker/notification-simulator-app:0.1.0
     container_name: notification-simulator
 
     cpus: "1.0"
     mem_limit: 512m
     memswap_limit: 512m
 
-    build:
-      context: ../notification-simulator
-      dockerfile: Dockerfile
-      network: host
-      entitlements:
-        - network.host
+#    build:
+#      context: ../notification-simulator
+#      dockerfile: Dockerfile
 
     environment:
       SIMULATOR_DELAY_MS: ${SIMULATOR_DELAY_MS:-1000}
@@ -57,20 +57,35 @@ services:
     ports:
       - "127.0.0.1:9091:9091"
 
+    networks:
+      - orderlab-network
+
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - --fail
+        - --silent
+        - --show-error
+        - --max-time
+        - "3"
+        - http://localhost:9091/actuator/health
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
   orderlab:
-    image: orderlab-app
+    image: loujrdocker/orderlab-app:0.1.0
     container_name: orderlab-app
 
     cpus: "1.0"
     mem_limit: 1g
     memswap_limit: 1g
 
-    build:
-      context: .
-      dockerfile: Dockerfile
-      network: host
-      entitlements:
-        - network.host
+#    build:
+#      context: .
+#      dockerfile: Dockerfile
 
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://orderlab-db:5432/${POSTGRES_DB}
@@ -81,15 +96,17 @@ services:
 
     ports:
       - "127.0.0.1:9090:9090"
+    networks:
+      - orderlab-network
 
     depends_on:
       orderlab-db:
         condition: service_healthy
       notification-simulator:
-        condition: service_started
+        condition: service_healthy
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.16.0
     container_name: prometheus
 
     cpus: "0.5"
@@ -98,6 +115,8 @@ services:
 
     ports:
       - "127.0.0.1:9092:9090"
+    networks:
+      - orderlab-network
 
     volumes:
       - type: bind
@@ -115,7 +134,7 @@ services:
       - --storage.tsdb.retention.time=15d
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:13.3.1
     container_name: grafana
 
     cpus: "1.0"
@@ -128,6 +147,8 @@ services:
 
     ports:
       - "3000:3000"
+    networks:
+      - orderlab-network
 
     volumes:
       - grafana_data:/var/lib/grafana
@@ -173,10 +194,16 @@ services:
 
     ports:
       - "127.0.0.1:9187:9187"
+    networks:
+      - orderlab-network
 
     depends_on:
       orderlab-db:
         condition: service_healthy
+
+networks:
+  orderlab-network:
+    driver: bridge
 
 volumes:
   orderlab-db_data_v2:
