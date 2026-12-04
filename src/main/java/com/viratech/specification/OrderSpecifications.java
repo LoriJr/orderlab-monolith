@@ -5,6 +5,8 @@ import com.viratech.models.NotificationTask;
 import com.viratech.models.Order;
 import org.springframework.data.jpa.domain.Specification;
 
+import java.util.Locale;
+
 public final class OrderSpecifications {
 
     private OrderSpecifications(){}
@@ -27,6 +29,19 @@ public final class OrderSpecifications {
                     );
 
             return cb.exists(subquery);
+        };
+    }
+
+    public static Specification<Order> customerNameContains(String customerName) {
+        return (root, query, cb) -> {
+            if (customerName == null || customerName.isBlank()) {
+                return cb.conjunction();
+            }
+
+            return cb.like(
+                    cb.lower(root.get("customerName")),
+                    "%" + customerName.strip().toLowerCase(Locale.ROOT) + "%"
+            );
         };
     }
 }

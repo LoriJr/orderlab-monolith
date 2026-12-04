@@ -2,8 +2,9 @@ package com.viratech.controllers;
 
 import com.viratech.dtos.CreateOrderRequest;
 import com.viratech.dtos.OrderResponse;
+import com.viratech.dtos.OrderSummaryResponse;
 import com.viratech.dtos.PageResponse;
-import com.viratech.services.OrderCreationService;
+import com.viratech.enums.NotificationStatus;
 import com.viratech.services.OrderService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -37,7 +38,26 @@ public class OrderController {
     }
 
     @GetMapping
-    public ResponseEntity<PageResponse<OrderResponse>>findOrders(
+    public ResponseEntity<PageResponse<OrderResponse>> findOrders(
+            @RequestParam(required = false) String customerName,
+            @PageableDefault(size = 20, sort = "id") Pageable pageable
+    ) {
+        Page<OrderResponse> page =
+                orderService.findOrders(customerName, pageable);
+
+        return ResponseEntity.ok(new PageResponse<>(
+                page.getContent(),
+                page.getNumberOfElements(),
+                page.getTotalElements(),
+                page.getTotalPages()
+        ));
+    }
+
+    @GetMapping("/notification-status")
+    public ResponseEntity<PageResponse<OrderSummaryResponse>>findOrders(
+            @RequestParam(required = false)
+            NotificationStatus notificationStatus,
+
             @PageableDefault(
                     page=0,
                     size=20,
@@ -46,7 +66,7 @@ public class OrderController {
             )Pageable pageable
             ){
 
-        Page<OrderResponse> page = orderService.findOrders(pageable);
+        Page<OrderSummaryResponse> page = orderService.findOrdersWithNotificationStatus(notificationStatus, pageable);
 
         return ResponseEntity.ok(new PageResponse<>(
                 page.getContent(),
