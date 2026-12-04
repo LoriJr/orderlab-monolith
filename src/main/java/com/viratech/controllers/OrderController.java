@@ -2,10 +2,15 @@ package com.viratech.controllers;
 
 import com.viratech.dtos.CreateOrderRequest;
 import com.viratech.dtos.OrderResponse;
+import com.viratech.dtos.PageResponse;
 import com.viratech.services.OrderCreationService;
 import com.viratech.services.OrderService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -29,5 +34,25 @@ public class OrderController {
     public ResponseEntity<OrderResponse>find(@PathVariable Long id){
         OrderResponse response = orderService.findOrderById(id);
         return ResponseEntity.ok().body(response);
+    }
+
+    @GetMapping
+    public ResponseEntity<PageResponse<OrderResponse>>findOrders(
+            @PageableDefault(
+                    page=0,
+                    size=20,
+                    sort = "id",
+                    direction = Sort.Direction.ASC
+            )Pageable pageable
+            ){
+
+        Page<OrderResponse> page = orderService.findOrders(pageable);
+
+        return ResponseEntity.ok(new PageResponse<>(
+                page.getContent(),
+                page.getNumberOfElements(),
+                page.getTotalElements(),
+                page.getTotalPages()
+        ));
     }
 }

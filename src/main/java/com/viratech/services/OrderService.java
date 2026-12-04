@@ -9,8 +9,13 @@ import com.viratech.repositories.OrderRepository;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+
 
 @Service
 @RequiredArgsConstructor
@@ -40,5 +45,11 @@ public class OrderService {
                 .orElseThrow(()-> new RuntimeException("Resource not found"));
 
         return mapper.createOrderResponseDto(order);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<OrderResponse> findOrders(Pageable pageable){
+        return orderRepository.findAll(pageable)
+                .map(mapper::createOrderResponseDto);
     }
 }
