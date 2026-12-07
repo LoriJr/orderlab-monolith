@@ -2,6 +2,7 @@ package com.viratech.services;
 
 import com.viratech.dtos.*;
 import com.viratech.enums.NotificationStatus;
+import com.viratech.exceptions.ResourceNotFoundException;
 import com.viratech.mappers.OrderMapper;
 import com.viratech.models.NotificationTask;
 import com.viratech.models.Order;
@@ -13,7 +14,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,7 +49,7 @@ public class OrderService {
     public OrderResponse findOrderById(Long id){
 
         Order order = orderRepository.findById(id)
-                .orElseThrow(()-> new RuntimeException("Resource not found"));
+                .orElseThrow(()-> new ResourceNotFoundException("Resource not found"));
 
         return mapper.createOrderResponseDto(order);
     }
