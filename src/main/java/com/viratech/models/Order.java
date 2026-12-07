@@ -2,6 +2,7 @@ package com.viratech.models;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.BatchSize;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -40,6 +41,7 @@ public class Order {
             cascade = CascadeType.ALL,
             fetch = FetchType.LAZY
     )
+    @BatchSize(size = 30)
     private List<OrderItem> items = new ArrayList<>();
 
     public void addItem(OrderItem item){
