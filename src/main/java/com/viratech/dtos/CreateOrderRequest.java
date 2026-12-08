@@ -7,15 +7,15 @@ import java.util.List;
 
 public record CreateOrderRequest(
 
-        @NotBlank
+        @NotBlank(message = "O nome do cliente é obrigatório")
         @Size(max = 50)
         String customerName,
 
-        @NotBlank
+        @NotBlank(message = "O e-mail é obrigatório")
         @Size(max = 254)
-        @Email
+        @Email(message = "Formato de e-mail inválido")
         String customerEmail,
 
-        @NotEmpty
+        @NotEmpty(message = "A lista de pedidos está vazia")
         List<@NotNull @Valid OrderItemRequest> items
 ) {}
