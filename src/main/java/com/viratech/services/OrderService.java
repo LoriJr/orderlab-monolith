@@ -1,5 +1,6 @@
 package com.viratech.services;
 
+import com.viratech.dispatch.NotificationDispatcher;
 import com.viratech.dtos.*;
 import com.viratech.enums.NotificationStatus;
 import com.viratech.exceptions.ResourceNotFoundException;
@@ -28,7 +29,7 @@ import java.util.stream.Collectors;
 public class OrderService {
 
     private final OrderCreationService orderCreationService;
-    private final NotificationService notificationService;
+    private final NotificationDispatcher notificationDispatcher;
     private final OrderRepository orderRepository;
     private final NotificationTaskRepository notificationTaskRepository;
     private final OrderMapper mapper;
@@ -40,7 +41,7 @@ public class OrderService {
 
         OrderCreationResult result = orderCreationService.createOrder(request);
 
-        notificationService.process(result.notificationTaskId());
+        notificationDispatcher.dispatch(result.notificationTaskId());
 
         return result.order();
     }

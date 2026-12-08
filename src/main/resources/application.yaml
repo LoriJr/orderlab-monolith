@@ -1,5 +1,9 @@
 server:
   port: 9090
+
+orderlab:
+  variant: A
+
 spring:
   application:
     name: orderlab

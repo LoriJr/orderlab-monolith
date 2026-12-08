@@ -1,5 +1,6 @@
 package com.viratech.services;
 
+import com.viratech.dispatch.NotificationDispatcher;
 import com.viratech.dtos.*;
 import com.viratech.enums.NotificationStatus;
 import com.viratech.mappers.OrderMapper;
@@ -33,7 +34,7 @@ import static org.mockito.Mockito.*;
 class OrderServiceTest {
 
     @Mock private OrderCreationService orderCreationService;
-    @Mock private NotificationService notificationService;
+    @Mock private NotificationDispatcher notificationDispatcher;
     @Mock private OrderRepository orderRepository;
     @Mock private NotificationTaskRepository notificationTaskRepository;
     @Mock private OrderMapper mapper;
@@ -41,7 +42,7 @@ class OrderServiceTest {
     @InjectMocks private OrderService orderService;
 
     @Test
-    @DisplayName("createOrder delegates to creationService and notificationService")
+    @DisplayName("createOrder delegates to creationService and notificationDispatcher")
     void createOrder_delegatesCorrectly() {
         var request = new CreateOrderRequest("A", "a@b.com",
                 List.of(new OrderItemRequest("I", 1, BigDecimal.ONE)));
@@ -55,7 +56,7 @@ class OrderServiceTest {
 
         assertThat(response).isEqualTo(orderResp);
         verify(orderCreationService).createOrder(request);
-        verify(notificationService).process(99L);
+        verify(notificationDispatcher).dispatch(99L);
     }
 
     @Test
