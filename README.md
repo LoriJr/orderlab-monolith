@@ -28,6 +28,45 @@ O pacote base é `com.viratech`, organizado em `clients`, `controllers`, `dtos`,
 
 Os estados `PENDING`, `PROCESSING`, `COMPLETED` e `FAILED` pertencem à tarefa de notificação, não ao pedido.
 
+## Estratégia de variantes (padrão Strategy)
+
+Durante a criação da Variante A, foi introduzido o modelo de projeto **Strategy**, padrão muito usado quando o projeto tem variantes que compartilham o mesmo objetivo mas exigem **baixo acoplamento e troca de tratamento nas regras de negócio**. Aqui, o que varia entre A, B e C não é *o que* a notificação faz, e sim *como e quando* ela é processada. Essa abordagem permitiu que os testes fossem realizados obedecendo o princípio **Aberto-Fechado (Open/Closed — OCP)** do SOLID: é possível alterar a variante sob teste apenas trocando a configuração `orderlab.variant` no `application.yaml`, sem modificar o fluxo de criação de pedidos.
+
+### O ponto de troca
+
+A decisão foi isolada em um ponto de extensão único. O `OrderService` deixou de chamar diretamente o serviço concreto de notificação e passou a depender de uma abstração:
+
+```java
+// OrderService — não conhece a variante; apenas entrega a tarefa para processamento
+notificationDispatcher.dispatch(result.notificationTaskId());
+```
+
+```java
+// Contrato comum a todas as variantes
+public interface NotificationDispatcher {
+    void dispatch(Long taskId);
+}
+```
+
+A implementação concreta em uso é escolhida em tempo de inicialização pela propriedade `orderlab.variant`, por meio de `@ConditionalOnProperty`. Trocar a variante é, portanto, uma mudança de **configuração**, não de código:
+
+| Variante | Implementação do dispatcher | Mecanismo de seleção |
+| --- | --- | --- |
+| A (atual) | `SynchronousNotificationDispatcher` | `@ConditionalOnProperty(..., havingValue = "A", matchIfMissing = true)` |
+| B (planejada) | dispatcher assíncrono no mesmo processo | mesma propriedade, `havingValue = "B"` |
+| C (planejada) | dispatcher que delega a serviço separado | mesma propriedade, `havingValue = "C"` |
+
+### Variante A — estado atual
+
+A Variante A é **conservadora de comportamento**: `SynchronousNotificationDispatcher.dispatch(taskId)` apenas delega para `NotificationService.process(taskId)`, processando a notificação de forma síncrona no caminho da requisição. Ou seja, o padrão foi introduzido como um *refactoring* que preserva integralmente o comportamento anterior, sem adicionar assincronia, retry ou persistência — essas são responsabilidades das variantes futuras.
+
+### Como B e C se conectam (visão de futuro)
+
+- **Variante B:** um novo bean `@ConditionalOnProperty(havingValue = "B")` processaria a tarefa em segundo plano no mesmo processo (por exemplo, via executor/`@Async`), **reutilizando a mesma lógica** de `NotificationService`. O `OrderService` permanece inalterado.
+- **Variante C:** na ponta da API, o dispatcher passaria apenas a *entregar* a tarefa (publicar em um *broker* ou, no padrão *outbox*, nenhum trabalho — a própria linha `PENDING` já é a fila consumida por um worker separado). O padrão mantém o `OrderService` estável, mas é preciso registrar uma limitação: a extração em microsserviço é, essencialmente, uma **mudança de topologia de implantação** (deployable separado, transporte entre processos, confiabilidade distribuída e observabilidade trans-processo), que o Strategy por si só não resolve — ele apenas deixa o ponto de troca limpo. Além disso, o contrato atual `dispatch(Long taskId)` pressupõe que o worker consiga reidratar a tarefa pelo identificador (banco compartilhado / leitura comum); uma Variante C com banco próprio exigiria enriquecer a mensagem com o payload.
+
+> Em resumo: o Strategy cobre a **seleção da estratégia de despacho na API** para A, B e C; a Variante C traz preocupações adicionais de sistemas distribuídos que serão tratadas na sua implementação, sem reintroduzir acoplamento no fluxo de pedidos.
+
 ## Fluxo implementado
 
 1. Validar a entrada e calcular o total no servidor.
@@ -148,7 +187,33 @@ Em condições normais, a tarefa termina `COMPLETED` com uma tentativa. HTTP 201
 
 ## Prometheus e Grafana
 
-Confira `/actuator/health` e `/actuator/prometheus` nas portas 9090 e 9091. Abra http://localhost:9092/targets: os dois alvos devem estar `UP`; a coleta é feita a cada 5 s.
+Cada serviço expõe um meio próprio de confirmar que subiu saudável. As portas abaixo já são as publicadas no computador (a porta interna do contêiner pode ser outra; o `docker-compose.yaml` faz o mapeamento).
+
+| Serviço | Verificação de saúde (host) | Métricas coletadas (host) | Job no Prometheus |
+| --- | --- | --- | --- |
+| OrderLab | http://localhost:9090/actuator/health | http://localhost:9090/actuator/prometheus | `orderlab` |
+| Simulador | http://localhost:9091/actuator/health | http://localhost:9091/actuator/prometheus | `notification-simulator` |
+| PostgreSQL | `pg_isready` via healthcheck (`docker compose ps` mostra `healthy`) | via `postgres-exporter` | `postgres` (métrica `pg_up`) |
+| Prometheus | http://localhost:9092/-/healthy e `/-/ready` | — | — |
+| Grafana | http://localhost:3000/api/health | — | — |
+| postgres-exporter | — | http://localhost:9187/metrics | `postgres` |
+
+Pelo Prometheus, confirme se cada alvo foi coletado com sucesso. A página http://localhost:9092/targets lista cada job com `Health: up`; a mesma informação vem pela API HTTP:
+
+```bash
+curl -s http://localhost:9092/api/v1/targets | grep -E '"job"|"health"'
+```
+
+Em PromQL, a métrica `up` vale `1` quando o último scrape do alvo teve sucesso (a coleta é feita a cada 5 s):
+
+```promql
+up
+up{job="orderlab"}
+up{job="notification-simulator"}
+up{job="postgres"}
+```
+
+`up{job="postgres"}` mede o exporter; a conexão real com o banco é `pg_up = 1`. Como o PostgreSQL não expõe HTTP, o sinal canônico da sua saúde continua sendo o healthcheck do Compose.
 
 No Grafana, entre com usuário `admin` e a senha `GRAFANA_ADMIN_PASSWORD` da primeira inicialização do volume. Alterar a variável depois não redefine automaticamente a senha já armazenada.
 
