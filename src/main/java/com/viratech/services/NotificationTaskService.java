@@ -1,7 +1,10 @@
 package com.viratech.services;
 
 import com.viratech.dtos.NotificationRequest;
+import com.viratech.dtos.NotificationTaskResponse;
 import com.viratech.enums.NotificationStatus;
+import com.viratech.exceptions.ResourceNotFoundException;
+import com.viratech.mappers.NotificationMapper;
 import com.viratech.models.NotificationTask;
 import com.viratech.repositories.NotificationTaskRepository;
 import jakarta.transaction.Transactional;
@@ -15,6 +18,7 @@ import java.time.Instant;
 public class NotificationTaskService {
 
     private final NotificationTaskRepository repository;
+    private final NotificationMapper notificationMapper;
 
     @Transactional
     public NotificationRequest start(Long taskId){
@@ -56,9 +60,21 @@ public class NotificationTaskService {
     private NotificationTask findTask(Long taskId) {
         return repository.findById(taskId)
                 .orElseThrow(
-                        ()-> new RuntimeException(
+                        ()-> new ResourceNotFoundException(
                                 "Task not found: " + taskId
                         )
-                ); // TODO ADICIONAR EXCEÇÃO
+                );
     }
+
+    @Transactional
+    public NotificationTaskResponse findByOrderId(Long orderId){
+        NotificationTask task = repository.findByOrderId(orderId)
+                .orElseThrow(()-> new ResourceNotFoundException(
+                        "Notificação não encontrada para o pedido: " + orderId
+                ));
+
+        return notificationMapper.notificationResponseDto(task);
+    }
+
+
 }

@@ -1,10 +1,8 @@
 package com.viratech.controllers;
 
-import com.viratech.dtos.CreateOrderRequest;
-import com.viratech.dtos.OrderResponse;
-import com.viratech.dtos.OrderSummaryResponse;
-import com.viratech.dtos.PageResponse;
+import com.viratech.dtos.*;
 import com.viratech.enums.NotificationStatus;
+import com.viratech.services.NotificationTaskService;
 import com.viratech.services.OrderService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 public class OrderController {
 
     private final OrderService orderService;
+    private final NotificationTaskService notificationTaskService;
 
     @PostMapping
     public ResponseEntity<OrderResponse> createOrder(
@@ -75,4 +74,14 @@ public class OrderController {
                 page.getTotalPages()
         ));
     }
+
+    @GetMapping("/{id}/notification")
+    public ResponseEntity<NotificationTaskResponse> findNotification(
+            @PathVariable Long id
+    ) {
+        return ResponseEntity.ok(
+                notificationTaskService.findByOrderId(id)
+        );
+    }
+
 }
