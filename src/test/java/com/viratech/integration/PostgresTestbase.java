@@ -3,6 +3,7 @@ package com.viratech.integration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 /**
@@ -15,6 +16,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * produzem um schema compativel com as entidades.
  */
 @SpringBootTest
+@ExtendWith(RequiresDockerCondition.class)
 abstract class PostgresTestbase {
 
     @DynamicPropertySource

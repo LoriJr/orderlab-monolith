@@ -3,6 +3,7 @@ package com.viratech.controllers;
 import tools.jackson.databind.ObjectMapper;
 import com.viratech.dtos.*;
 import com.viratech.enums.NotificationStatus;
+import com.viratech.services.NotificationTaskService;
 import com.viratech.services.OrderService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,7 @@ class OrderControllerTest {
     @Autowired private ObjectMapper objectMapper;
 
     @MockitoBean private OrderService orderService;
+    @MockitoBean private NotificationTaskService notificationTaskService;
 
     @Test
     @DisplayName("POST /api/v1/orders returns 201 with order response")
@@ -123,5 +125,20 @@ class OrderControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].id").value(1))
                 .andExpect(jsonPath("$.content[0].notification.status").value("COMPLETED"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/orders/{id}/notification returns notification task")
+    void findNotification_returns200() throws Exception {
+        var notification = new NotificationTaskResponse(1L, 1L, NotificationStatus.COMPLETED,
+                1, Instant.now(), Instant.now(), Instant.now());
+
+        when(notificationTaskService.findByOrderId(1L)).thenReturn(notification);
+
+        mockMvc.perform(get("/api/v1/orders/1/notification"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.orderId").value(1))
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
     }
 }

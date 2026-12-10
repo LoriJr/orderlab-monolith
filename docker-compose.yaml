@@ -38,7 +38,7 @@ services:
       start_period: 10s
 
   notification-simulator:
-    image: loujrdocker/notification-simulator-app:0.1.0
+    image: loujrdocker/notification-simulator-app:latest
     container_name: notification-simulator
 
     cpus: "1.0"
@@ -76,7 +76,7 @@ services:
       start_period: 30s
 
   orderlab:
-    image: loujrdocker/orderlab-app:0.1.0
+    image: loujrdocker/orderlab-app:latest
     container_name: orderlab-app
 
     cpus: "1.0"
