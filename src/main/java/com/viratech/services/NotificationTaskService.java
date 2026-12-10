@@ -70,7 +70,7 @@ public class NotificationTaskService {
     public NotificationTaskResponse findByOrderId(Long orderId){
         NotificationTask task = repository.findByOrderId(orderId)
                 .orElseThrow(()-> new ResourceNotFoundException(
-                        "Notificação não encontrada para o pedido: " + orderId
+                        "Notification not found by orderId: " + orderId
                 ));
 
         return notificationMapper.notificationResponseDto(task);

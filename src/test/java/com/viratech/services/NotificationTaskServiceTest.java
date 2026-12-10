@@ -17,6 +17,8 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -116,5 +118,17 @@ class NotificationTaskServiceTest {
         assertThatThrownBy(() -> taskService.complete(99L))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("Task not found: 99");
+    }
+
+    @Test
+    void failNotFound_TaskByOrderId(){
+        Long orderId = 99L;
+
+        when(repository.findByOrderId(orderId)).thenReturn(Optional.empty());
+        RuntimeException ex = assertThrows(RuntimeException.class,
+                ()-> taskService.findByOrderId(orderId));
+
+        assertThat(ex).isNotNull();
+        assertEquals("Notification not found by orderId: " + orderId, ex.getMessage());
     }
 }

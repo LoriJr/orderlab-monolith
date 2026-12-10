@@ -1,5 +1,6 @@
 package com.viratech.controllers;
 
+import com.viratech.exceptions.ResourceNotFoundException;
 import tools.jackson.databind.ObjectMapper;
 import com.viratech.dtos.*;
 import com.viratech.enums.NotificationStatus;
@@ -140,5 +141,22 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.orderId").value(1))
                 .andExpect(jsonPath("$.status").value("COMPLETED"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/orders/{id}/notification returns 404 when order has no notification")
+    void findNotification_returns404WhenNotFound() throws Exception {
+        Long orderId = 99L;
+        String message = "Notification not found by orderId: " + orderId;
+
+        when(notificationTaskService.findByOrderId(orderId))
+                .thenThrow(new ResourceNotFoundException(message));
+
+        mockMvc.perform(get("/api/v1/orders/{id}/notification", orderId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value(message))
+                .andExpect(jsonPath("$.timestamp").exists())
+                .andExpect(jsonPath("$.errors").doesNotExist());
     }
 }
