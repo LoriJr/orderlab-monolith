@@ -2,6 +2,7 @@ package com.viratech.services;
 
 import com.viratech.dtos.CreateOrderRequest;
 import com.viratech.dtos.OrderCreationResult;
+import com.viratech.exceptions.OrderTotalExceededException;
 import com.viratech.mappers.OrderMapper;
 import com.viratech.models.NotificationTask;
 import com.viratech.models.Order;
@@ -34,7 +35,7 @@ public class OrderCreationService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         if(totalAmount.compareTo(MAX_TOTAL_AMOUNT) > 0){
-            throw new RuntimeException("Order total exceeds the supported limit"); //TODO CRIAR EXCEÇÃO PERSONALIZADA
+            throw new OrderTotalExceededException("Order total exceeds the supported limit");
         }
 
         order.setTotalAmount(totalAmount);

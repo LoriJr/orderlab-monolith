@@ -60,4 +60,12 @@ public class GlobalExceptionHandler {
         );
     }
 
+    @ExceptionHandler(OrderTotalExceededException.class)
+    public ResponseEntity<ErrorResponse> orderTotalExceededHandler(OrderTotalExceededException ex){
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(new ErrorResponse(
+                HttpStatus.UNPROCESSABLE_ENTITY.value(),
+                "Order total exceeds the supported limit",
+                LocalDateTime.now()
+        ));
+    }
 }
