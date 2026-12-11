@@ -76,7 +76,7 @@ services:
       start_period: 30s
 
   orderlab:
-    image: loujrdocker/orderlab-app:0.1.2
+    image: loujrdocker/orderlab-app:0.1.3
     container_name: orderlab-app
 
     cpus: "1.0"
