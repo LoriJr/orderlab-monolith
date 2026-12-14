@@ -4,11 +4,11 @@ API experimental de pedidos e notificações para o TCC «Evolução de monólit
 
 ## Estágio atual
 
-A Variante A implementa a criação de pedidos e uma tentativa síncrona de notificação. O ambiente integrado inclui PostgreSQL, simulador HTTP, Prometheus e Grafana. As execuções atuais são pilotos de preparação; não constituem a coleta oficial do estudo.
+A Variante A implementa a criação de pedidos com uma tentativa síncrona de notificação, as consultas de pedidos e a consulta do estado da notificação. O ambiente integrado inclui PostgreSQL, simulador HTTP, Prometheus e Grafana. As execuções realizadas até aqui são pilotos de preparação (piloto da Variante A concluído em 11/12/2026); não constituem a coleta oficial do estudo.
 
 | Variante | Organização | Situação |
 | --- | --- | --- |
-| A | Monólito com tentativa síncrona | Implementada no fluxo de criação |
+| A | Monólito com tentativa síncrona | Implementada; piloto de carga concluído |
 | B | Processamento assíncrono persistido no mesmo processo | Planejada |
 | C | Processamento assíncrono em serviço separado | Planejada |
 
@@ -76,13 +76,13 @@ A Variante A é **conservadora de comportamento**: `SynchronousNotificationDispa
 5. Registrar `COMPLETED` ou `FAILED` conforme o resultado observado pelo cliente.
 6. Retornar `201 Created` com os dados do pedido quando a criação e o tratamento da tentativa terminarem normalmente, inclusive nas falhas de comunicação tratadas.
 
-A resposta não inclui o estado da tarefa. Não há retry automático nesta variante. Interrupções podem deixar tarefas intermediárias sem recuperação automática. O cliente usa timeout de conexão de 2000 ms e de leitura de 5000 ms; timeout não cancela necessariamente o processamento remoto.
+A resposta do POST não inclui o estado da tarefa; ele é consultado em `GET /api/v1/orders/{id}/notification`. Não há retry automático nesta variante. Interrupções podem deixar tarefas intermediárias sem recuperação automática. O cliente usa timeout de conexão de 2000 ms e de leitura de 5000 ms; timeout não cancela necessariamente o processamento remoto.
 
 ## Execução integrada com Docker Compose
 
 ### 1. Pré-requisitos e pastas
 
-Execute os comandos em Bash no Linux/WSL, com Docker Engine acessível, Compose com suporte a `build.entitlements` (2.27.1 ou posterior) e Buildx/Bake. A primeira construção precisa de internet para baixar imagens e dependências. JDK e Maven locais não são necessários para a execução inteiramente em Docker.
+Execute os comandos em Bash no Linux/WSL, com Docker Engine acessível e Compose 2.27.1 ou posterior. A primeira execução precisa de internet para baixar as imagens publicadas; construir novas versões também baixa as dependências Maven. JDK e Maven locais não são necessários para a execução inteiramente em Docker.
 
 ```bash
 docker version
@@ -90,7 +90,7 @@ docker compose version
 docker buildx version
 ```
 
-O Compose fica na raiz do OrderLab. Seu `build.context: ../notification-simulator` pressupõe projetos em pastas irmãs. Não é uma exigência do Docker: ajuste o contexto se usar outra organização.
+O Compose fica na raiz do OrderLab e usa imagens publicadas; os blocos `build` estão comentados. Ao reativá-los, `build.context: ../notification-simulator` pressupõe projetos em pastas irmãs. Não é uma exigência do Docker: ajuste o contexto se usar outra organização.
 
 | Arquivo relativo à pasta do OrderLab | Função |
 | --- | --- |
@@ -115,27 +115,32 @@ SIMULATOR_DELAY_MS=1000
 SIMULATOR_FAIL_ENABLED=false
 ```
 
-Em banco existente, preserve as credenciais originais: mudar o `.env` não altera usuários de um volume já inicializado. Não versione senhas reais. O `.env-example` enviado ainda contém placeholders e não inclui Grafana e cenários; use o exemplo completo acima ao preencher seu `.env`.
+Em banco existente, preserve as credenciais originais: mudar o `.env` não altera usuários de um volume já inicializado. Não versione senhas reais: o `.env` fica fora do Git (`.gitignore`). O `.env.example` ainda contém placeholders e não inclui Grafana e cenários; use o exemplo completo acima ao preencher seu `.env`.
 
 ### 3. Banco de dados: condição para a primeira execução
 
-O projeto enviado utiliza `spring.jpa.hibernate.ddl-auto: validate`. Isso valida as tabelas, mas não as cria. O `pom.xml` atual não inclui Flyway, portanto scripts de migração não serão executados automaticamente por ele. O Compose também não configura scripts de inicialização do esquema.
+O esquema é criado pelo Flyway na inicialização da API: as migrações `V1` a `V3` (`src/main/resources/db/migration`) são aplicadas automaticamente em um volume vazio. Em seguida, `spring.jpa.hibernate.ddl-auto: validate` confere se as tabelas correspondem às entidades, sem criá-las nem alterá-las.
 
-O ambiente funcional utiliza um banco com esquema existente. Para um volume vazio, prepare o esquema compatível com as entidades antes de iniciar a API; a automatização dessa preparação ainda precisa ser concluída para uma reconstrução integral do zero. Não substitua `validate` por `create` sobre um banco com dados.
+Um volume vazio, portanto, não exige preparação manual: basta subir o ambiente. O Compose cria apenas o usuário de monitoramento do exporter (`docker/postgres/init`). Não substitua `validate` por `create` sobre um banco com dados.
 
 ### 4. Construir as imagens
 
-Encerre as aplicações no IntelliJ para liberar as portas. Na pasta do OrderLab:
+Encerre as aplicações no IntelliJ para liberar as portas. O Compose usa imagens publicadas com versão fixa (`loujrdocker/orderlab-app:0.1.2` e `loujrdocker/notification-simulator-app:0.1.1`); para apenas executar, basta baixá-las. Para gerar uma nova versão após alterar código, construa a partir de um commit limpo, com uma tag nova e o commit gravado na imagem:
 
 ```bash
 docker compose config --quiet
-docker buildx bake -f docker-compose.yaml --allow=network.host --load orderlab notification-simulator
-docker image inspect orderlab-app:latest notification-simulator-app:latest --format '{{.RepoTags}}'
+docker compose pull orderlab notification-simulator
+# nova versão (ex.: 0.1.3), na pasta do projeto alterado:
+docker build --network=host --label org.opencontainers.image.revision=$(git rev-parse HEAD) -t loujrdocker/orderlab-app:0.1.3 .
+docker push loujrdocker/orderlab-app:0.1.3
+docker image inspect loujrdocker/orderlab-app:0.1.3 --format '{{index .Config.Labels "org.opencontainers.image.revision"}}'
 ```
+
+Depois, atualize a tag no `docker-compose.yaml` e faça commit. Nunca sobrescreva uma tag já usada em medições. Alterações fora de `pom.xml` e `src/` (README, `.env`, Compose) não mudam as imagens e não exigem nova versão.
 
 Os Dockerfiles compilam o JAR com Maven 3.9/JDK 21 e executam com JRE 21. A construção usa `-DskipTests`: não executa os testes, mas compila o código de teste.
 
-O uso de `network: host`, `entitlements` e `--allow=network.host` registra a solução usada neste ambiente WSL para a falha de DNS durante o build. Não é requisito universal das aplicações. A rede dos serviços em execução continua sendo a rede padrão do Compose.
+O uso de `--network=host` registra a solução usada neste ambiente WSL para a falha de DNS durante o build. Não é requisito universal das aplicações. A rede dos serviços em execução continua sendo a rede padrão do Compose.
 
 ### 5. Iniciar e conferir
 
@@ -159,7 +164,7 @@ Na rede Docker, a API usa `orderlab-db:5432` e `http://notification-simulator:90
 
 ## API e verificação funcional
 
-O endpoint de negócio implementado no controller atual é `POST /api/v1/orders`. Consulta, paginação e consulta de tarefas ainda não possuem endpoints implementados.
+Endpoints implementados: `POST /api/v1/orders` (criação), `GET /api/v1/orders/{id}` (consulta por identificador), `GET /api/v1/orders?page=0&size=20&sort=id` (listagem paginada, filtro opcional `customerName`), `GET /api/v1/orders/notification-status?notificationStatus=COMPLETED` (pedidos por estado da notificação) e `GET /api/v1/orders/{id}/notification` (estado da notificação do pedido; 404 se não houver).
 
 ```bash
 curl -i -X POST http://localhost:9090/api/v1/orders \
@@ -239,7 +244,7 @@ A heap não representa a memória total do processo ou contêiner. Essa configur
 
 ## Rotina de operação
 
-Depois de alterar código, dependências ou `application.yaml`, reconstrua as imagens pelo comando Bake da etapa 4 e reaplique `docker compose up -d --no-build`.
+Depois de alterar código, dependências ou `application.yaml`, gere uma nova versão da imagem conforme a etapa 4, atualize a tag no Compose e reaplique `docker compose up -d --no-build`.
 
 Depois de alterar atraso/falha no `.env`:
 
@@ -288,20 +293,18 @@ Inicie também o simulador conforme seu README. No PowerShell, use `.\mvnw.cmd s
 | --- | --- |
 | `Dockerfile: no such file` | Conferir `build.context` e nome do Dockerfile |
 | `Temporary failure in name resolution` no Maven | Verificar DNS do WSL, contêiner e construtor; a falha precede a compilação |
-| `additional privileges requested` | Usar Bake com `--allow=network.host` conforme a etapa 4 |
-| `No such image` | Confirmar sucesso da construção e do `--load` |
+| `additional privileges requested` | Usar `docker build --network=host` conforme a etapa 4 |
+| `No such image` | Conferir a tag no Compose e executar `docker compose pull` |
 | `not a directory` em montagem | Conferir extensão `.yml`, caminho e tipo de arquivo com `ls -ld` |
 | Serviço `Exited` | Consultar `docker compose logs --tail=100 NOME_DO_SERVICO` |
 | Alvo Prometheus `DOWN` | Verificar logs, endpoint de métricas e endereço interno configurado |
-| API falha em banco novo | Preparar esquema; `ddl-auto: validate` não cria tabelas |
+| API falha em banco novo | Conferir nos logs da API a aplicação das migrações Flyway `V1` a `V3` |
 
 ## Limites e próximos passos
 
-- Implementar consultas/paginação e tratamento de erros personalizado.
-- Automatizar o preparo do esquema em banco vazio.
-- Ampliar verificações automatizadas do fluxo e das transações; o build Docker não as executa.
-- Preparar protocolo de aquecimento, repetições, reconciliação e registro de ambiente para a coleta oficial.
-- Fixar versões/digests das imagens antes das comparações; o Compose atual usa `latest` para Prometheus/Grafana e outras tags móveis.
+- Ampliar verificações automatizadas do fluxo e das transações para B e C; o build Docker não executa os testes (`./mvnw verify` executa, inclusive os de integração com Docker ativo).
+- Fixar o protocolo da coleta oficial (aquecimento, taxas, duração, repetições) com base no piloto da Variante A.
+- Usar, na coleta oficial, um único commit e versões de imagem fixas para A, B e C.
 - Desenvolver B e C sem atribuir às falhas do banco compartilhado um isolamento que a extração não fornece.
 
 Autenticação, pagamentos, estoque, catálogo e envio real de e-mail ficam fora do escopo atual. A preparação computacional adicional da notificação permanece planejada; não aparece implementada nos serviços enviados.
