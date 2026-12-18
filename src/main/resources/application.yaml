@@ -1,12 +1,31 @@
 server:
   port: 9090
 
-orderlab:
-  variant: A
-
 spring:
   application:
     name: orderlab
+
+orderlab:
+  # A (sincrona) ou B (worker em segundo plano). No Compose: ORDERLAB_VARIANT.
+  variant: A
+
+  # Variantes B e C: limite de envios simultaneos e busca de tarefas no banco.
+  worker:
+    concurrency: 16
+    poll-interval-ms: 100
+    lease-timeout-ms: 60000
+    shutdown-timeout-ms: 10000
+
+  # Variantes B e C: novas tentativas (esperas de 5, 10, 20 e 40 s; 75 s no total).
+  retry:
+    max-attempts: 5
+    initial-backoff-ms: 5000
+    multiplier: 2.0
+    max-backoff-ms: 60000
+
+  # Trabalho de CPU sintetico na preparacao da notificacao (cenario cpu-heavy, que verifica hipotese 2).
+  notification:
+    cpu-work-iterations: 0
 
   datasource:
     url: jdbc:postgresql://localhost:5432/${POSTGRES_DB}
@@ -35,3 +54,11 @@ management:
   metrics:
     tags:
       application: ${spring.application.name}
+
+# Exposto em /actuator/info: o pacote k6 confere a variante e os parametros em execucao.
+info:
+  orderlab:
+    variant: ${orderlab.variant}
+    worker-concurrency: ${orderlab.worker.concurrency}
+    retry-max-attempts: ${orderlab.retry.max-attempts}
+    cpu-work-iterations: ${orderlab.notification.cpu-work-iterations}
