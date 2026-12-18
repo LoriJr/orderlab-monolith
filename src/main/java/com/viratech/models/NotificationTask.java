@@ -49,6 +49,13 @@ public class NotificationTask {
     @Column(name = "last_error")
     private String lastError;
 
+    /**
+     * Variantes B e C: momento a partir do qual a tarefa PENDING pode ser tentada
+     * de novo. Nulo significa elegivel imediatamente.
+     */
+    @Column(name = "next_attempt_at")
+    private Instant nextAttemptAt;
+
     @PrePersist
     void prePersist() {
         if (createdAt == null) createdAt = Instant.now();
