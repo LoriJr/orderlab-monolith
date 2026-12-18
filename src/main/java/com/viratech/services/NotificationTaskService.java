@@ -19,6 +19,7 @@ public class NotificationTaskService {
 
     private final NotificationTaskRepository repository;
     private final NotificationMapper notificationMapper;
+    private final NotificationRetryPolicy retryPolicy;
 
     @Transactional
     public NotificationRequest start(Long taskId){
@@ -64,6 +65,41 @@ public class NotificationTaskService {
                                 "Task not found: " + taskId
                         )
                 );
+    }
+
+    /**
+     * Variantes B e C: le os dados de envio de uma tarefa ja reservada pelo worker
+     * (status PROCESSING, tentativa ja contada na reserva).
+     */
+    @Transactional
+    public NotificationRequest loadRequest(Long taskId){
+        NotificationTask task = findTask(taskId);
+
+        return new NotificationRequest(
+                task.getConsumerEmail(),
+                task.getContent()
+        );
+    }
+
+    /**
+     * Variantes B e C: depois de uma falha, agenda nova tentativa (PENDING com
+     * {@code next_attempt_at}) ou, se as tentativas acabaram, termina em FAILED.
+     *
+     * @return true se uma nova tentativa foi agendada
+     */
+    @Transactional
+    public boolean failOrRetry(Long taskId, String error) {
+        NotificationTask task = findTask(taskId);
+        task.setLastError(error);
+
+        if(retryPolicy.shouldRetry(task.getAttempts())){
+            task.setStatus(NotificationStatus.PENDING);
+            task.setNextAttemptAt(Instant.now().plus(retryPolicy.backoffAfter(task.getAttempts())));
+            return true;
+        }
+
+        task.setStatus(NotificationStatus.FAILED);
+        return false;
     }
 
     @Transactional

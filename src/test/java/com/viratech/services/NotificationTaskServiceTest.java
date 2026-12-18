@@ -10,8 +10,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
@@ -25,6 +27,9 @@ import static org.mockito.Mockito.*;
 class NotificationTaskServiceTest {
 
     @Mock private NotificationTaskRepository repository;
+
+    /** Politica real (nao mock) usada pelos testes de nova tentativa das variantes B e C. */
+    @Spy private NotificationRetryPolicy retryPolicy = new NotificationRetryPolicy(3, 1000, 2.0, 10000);
 
     @InjectMocks private NotificationTaskService taskService;
 
@@ -130,5 +135,56 @@ class NotificationTaskServiceTest {
 
         assertThat(ex).isNotNull();
         assertEquals("Notification not found by orderId: " + orderId, ex.getMessage());
+    }
+
+    // -------------------------------------------------------------------------
+    // Variantes B e C: tarefas reservadas pelo worker (loadRequest) e nova
+    // tentativa (failOrRetry). Usam a NotificationRetryPolicy real do @Spy:
+    // 3 tentativas, esperas de 1 s e 2 s.
+    // -------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("loadRequest returns the payload without changing the claimed task")
+    void loadRequest_keepsClaimedTask() {
+        task.setStatus(NotificationStatus.PROCESSING);
+        task.setAttempts(1);
+        when(repository.findById(1L)).thenReturn(Optional.of(task));
+
+        NotificationRequest request = taskService.loadRequest(1L);
+
+        assertThat(request).isEqualTo(new NotificationRequest("a@b.com", "Order: 10"));
+        assertThat(task.getStatus()).isEqualTo(NotificationStatus.PROCESSING);
+        assertThat(task.getAttempts()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("failOrRetry returns the task to PENDING with the next attempt scheduled")
+    void failOrRetry_schedulesRetry() {
+        task.setStatus(NotificationStatus.PROCESSING);
+        task.setAttempts(1);
+        when(repository.findById(1L)).thenReturn(Optional.of(task));
+        Instant before = Instant.now();
+
+        boolean retry = taskService.failOrRetry(1L, "SIMULATOR_HTTP_503");
+
+        assertThat(retry).isTrue();
+        assertThat(task.getStatus()).isEqualTo(NotificationStatus.PENDING);
+        assertThat(task.getLastError()).isEqualTo("SIMULATOR_HTTP_503");
+        assertThat(task.getNextAttemptAt())
+                .isBetween(before.plus(Duration.ofMillis(900)), Instant.now().plus(Duration.ofMillis(1100)));
+    }
+
+    @Test
+    @DisplayName("failOrRetry ends in FAILED when attempts are exhausted")
+    void failOrRetry_exhausted() {
+        task.setStatus(NotificationStatus.PROCESSING);
+        task.setAttempts(3);
+        when(repository.findById(1L)).thenReturn(Optional.of(task));
+
+        boolean retry = taskService.failOrRetry(1L, "SIMULATOR_COMMUNICATION_ERROR");
+
+        assertThat(retry).isFalse();
+        assertThat(task.getStatus()).isEqualTo(NotificationStatus.FAILED);
+        assertThat(task.getLastError()).isEqualTo("SIMULATOR_COMMUNICATION_ERROR");
     }
 }
