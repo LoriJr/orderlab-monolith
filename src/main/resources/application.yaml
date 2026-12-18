@@ -1,10 +1,6 @@
 server:
   port: 9090
 
-spring:
-  application:
-    name: orderlab
-
 orderlab:
   # A (sincrona) ou B (worker em segundo plano). No Compose: ORDERLAB_VARIANT.
   variant: A
@@ -26,6 +22,10 @@ orderlab:
   # Trabalho de CPU sintetico na preparacao da notificacao (cenario cpu-heavy, que verifica hipotese 2).
   notification:
     cpu-work-iterations: 0
+
+spring:
+  application:
+    name: orderlab
 
   datasource:
     url: jdbc:postgresql://localhost:5432/${POSTGRES_DB}
@@ -49,7 +49,10 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,prometheus
+        include: health,prometheus,info
+  info:
+    env:
+      enabled: true
 
   metrics:
     tags:
